@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ことば稽古帳</title>
+<meta name="claude:search" content="自分の言語や人工言語の単語・例文を登録してドリルを作るサイト。意味の4択、書き取り、語順並べ替えができ、丸付けと苦手の優先出題つき。作った言語を共有して、ほかの人の言語も練習できる。">
+<style>
+:root{color-scheme:light;--bg:#eef2f4;--paper:#fff;--ink:#17284d;--sub:#5d6b85;--line:#c5d0dd;--red:#d8321f;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101828;--paper:#18233a;--ink:#e8edf7;--sub:#9dabc6;--line:#334363;--red:#ff6b57}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Zen Kaku Gothic New",system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font:700 1.7rem "Shippori Mincho",serif;margin:8px 0}
+h2{font:700 1.1rem "Shippori Mincho",serif;margin:0 0 8px}
+section{background:var(--paper);border:1px solid var(--line);padding:16px;margin:14px 0}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:8px 12px;max-width:100%}
+button{cursor:pointer}button.main{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+textarea,.wide{width:100%}textarea{min-height:120px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+nav button[aria-pressed=true]{border-bottom:4px solid var(--red)}
+small{color:var(--sub)}
+.q{font-size:1.8rem;text-align:center;padding:24px 8px;position:relative;overflow-wrap:anywhere}
+.mark{position:absolute;inset:0;display:grid;place-items:center;font-size:7rem;line-height:1;color:var(--red);opacity:.55;pointer-events:none}
+.opts{display:grid;gap:8px}
+li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:4px 0;overflow-wrap:anywhere}
+ul{list-style:none;padding:0;margin:0}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&family=Zen+Kaku+Gothic+New&display=swap" rel="stylesheet">
+</head><body><main>
+<h1>ことば稽古帳</h1>
+<div class="row"><select id="lang" aria-label="言語"></select><button id="add">言語を追加</button><button id="ren">名前を変更</button></div>
+<nav class="row" id="nav"></nav>
+<div id="view"></div>
+</main>
+<script>
+const $=s=>document.querySelector(s),KEY='keiko1';
+const sample={name:'サンプル語(試し用)',items:[['ami','水'],['soru','火'],['neta','食べる'],['lumo','月'],['kai','私'],['mi ami neta','私は水を飲む'],['kai lumo vena','私は月を見る']].map(([w,m])=>({w,m,x:0}))};
+let db={cur:0,langs:[sample]},canSave=true;
+try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){canSave=false}
+const L=()=>db.langs[db.cur];
+function save(){try{if(canSave)localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
+function el(t,txt,p,cls){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;p&&p.append(e);return e}
+function btn(t,fn,p,cls){const b=el('button',t,p,cls);b.onclick=fn;return b}
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let tab='drill',naming=null;
+const tabs={drill:'ドリル',edit:'単語・例文',share:'みんなの言語',backup:'バックアップ'};
+function render(){
+ const s=$('#lang');s.replaceChildren();db.langs.forEach((l,i)=>el('option',l.name,s).value=i);s.value=db.cur;
+ const n=$('#nav');n.replaceChildren();for(const k in tabs)btn(tabs[k],()=>{tab=k;naming=null;render()},n).setAttribute('aria-pressed',k==tab);
+ const v=$('#view');v.replaceChildren();const box=el('section',null,v);
+ if(naming){el('h2',naming=='add'?'新しい言語の名前':'言語の名前を変更',box);const i=el('input',null,box,'wide');i.value=naming=='add'?'':L().name;
+  btn('保存',()=>{const t=i.value.trim();if(!t)return;if(naming=='add'){db.langs.push({name:t,items:[]});db.cur=db.langs.length-1;tab='edit'}else L().name=t;naming=null;save();render()},box,'main');return}
+ ({drill:setup,edit,share,backup})[tab](box)
+}
+$('#lang').onchange=e=>{db.cur=+e.target.value;save();render()};
+$('#add').onclick=()=>{naming='add';render()};
+$('#ren').onclick=()=>{naming='ren';render()};
+function edit(box){
+ el('h2','まとめて追加',box);el('small','1行に1つ「自分の言語 = 意味」。例文は単語を空白で区切ると、並べ替え問題になります。',box);
+ const t=el('textarea',null,box);t.placeholder='ami = 水\nkai ami neta = 私は水を飲む';
+ const msg=el('small','',null);
+ btn('追加する',()=>{let bad=[],n=0;t.value.split('\n').forEach(r=>{if(!r.trim())return;const m=r.match(/^(.*?)\s*[=＝\t]\s*(.+)$/);if(m&&m[1].trim()){L().items.push({w:m[1].trim(),m:m[2].trim(),x:0});n++}else bad.push(r)});save();if(bad.length){t.value=bad.join('\n');msg.textContent=n+'件追加。残った行は「=」を入れてください。'}else render()},box,'main');
+ box.append(msg);
+ el('h2',`登録中 ${L().items.length}件`,box);const u=el('ul',null,box);
+ L().items.forEach((it,i)=>{const li=el('li',null,u);el('span',`${it.w} = ${it.m}`,li);btn('削除',()=>{L().items.splice(i,1);save();render()},li)})
+}
+function backup(box){
+ el('h2','バックアップと移行',box);el('small','下の文字をコピーして保存してください。別の端末では貼り付けて読み込めます。',box);
+ const t=el('textarea',null,box);t.value=JSON.stringify(db);
+ const msg=el('small','',null);
+ btn('読み込んで置き換える',()=>{try{const d=JSON.parse(t.value);if(!d.langs.length||!d.langs.every(l=>Array.isArray(l.items)))throw 0;d.cur=0;db=d;canSave=true;save();tab='drill';render()}catch(e){msg.textContent='読み込めません。コピーした全文を貼ってください。'}},box);box.append(msg)
+}
+const cap=(async()=>{try{const [db_,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db_||!user)return null;return{db:db_,id:await user.id()}}catch(e){return null}})();
+let busy=false;
+async function share(box){
+ el('h2','共有コードで渡す',box);el('small','誰でも使えます。コードをコピーして相手に送り、相手はここに貼って取り込みます。',box);
+ const code=el('textarea',null,box);code.placeholder='受け取ったコードを貼る';const note=el('small','',null);
+ btn(`「${L().name}」のコードを出す`,()=>{code.value=JSON.stringify({name:L().name,items:L().items.map(({w,m})=>({w,m}))});code.select();note.textContent='全文をコピーして送ってください。'},box);
+ btn('コードを取り込む',()=>{try{const d=JSON.parse(code.value);if(!d.name||!d.items.every(i=>i.w&&i.m))throw 0;db.langs.push({name:String(d.name),items:d.items.map(i=>({w:String(i.w),m:String(i.m),x:0}))});db.cur=db.langs.length-1;tab='drill';save();render()}catch(e){note.textContent='取り込めません。コードの全文を貼ってください。'}},box,'main');box.append(note);
+ el('h2','みんなの言語',box);const msg=el('small','読み込み中…',box);
+ const c=await Promise.race([cap,new Promise(r=>setTimeout(r,10000,null))]);
+ if(!c){msg.textContent='このサイトには共通の一覧はありません。上の共有コードを使ってください。';return}
+ let docs;try{docs=(await c.db.collection('sets').get()).docs.map(d=>d.data())}catch(e){msg.textContent='読み込めませんでした。もう一度「みんなの言語」を押してください。';return}
+ if(!box.isConnected)return;msg.textContent='';
+ const mine=(docs.find(d=>d.by===c.id)||{}).sets||[];
+ async function put(change){if(busy)return;busy=true;try{const ref=c.db.doc('sets/'+c.id),snap=await ref.get();const sets=change(snap.exists?[...snap.data().sets]:[]);await ref.set({by:c.id,sets});busy=false;render()}catch(e){busy=false;msg.textContent='保存できませんでした。投稿する権限がないか、データが大きすぎる可能性があります。'}}
+ el('small','投稿した単語・例文は、このページを開ける人に見えます。',box);
+ const who=el('input',null,box,'wide');who.placeholder='表示する名前(省略可)';who.maxLength=30;
+ btn(`「${L().name}」を共有する(同じ名前は上書き)`,()=>{if(!L().items.length){msg.textContent='先に単語を追加してください。';return}const set={name:L().name,who:who.value.trim(),items:L().items.map(({w,m})=>({w,m}))};put(a=>[...a.filter(x=>x.name!==set.name),set])},box,'main');
+ const u=el('ul',null,box);let n=0;
+ docs.forEach(d=>(Array.isArray(d.sets)?d.sets:[]).forEach(set=>{if(!Array.isArray(set.items))return;n++;const li=el('li',null,u);el('span',`${set.name}(${set.items.length}件)${set.who?' 作者: '+set.who:''}`,li);const r=el('span',null,li);
+  btn('取り込む',()=>{db.langs.push({name:String(set.name),items:set.items.map(i=>({w:String(i.w),m:String(i.m),x:0}))});db.cur=db.langs.length-1;tab='drill';save();render()},r);
+  if(d.by===c.id&&mine.length)btn('共有をやめる',()=>put(a=>a.filter(x=>x.name!==set.name)),r)}));
+ if(!n)el('p','まだ投稿はありません。最初の言語を共有しましょう。',box)
+}
+function setup(box){
+ el('h2','出題を選ぶ',box);const r=el('div',null,box,'row');
+ const type=el('select',null,r);[['c','4択(言語→意味)'],['r','4択(意味→言語)'],['w','書き取り'],['o','語順並べ替え']].forEach(([v,t])=>el('option',t,type).value=v);
+ const num=el('select',null,r);[5,10,20].forEach(n=>el('option',n+'問',num).value=n);num.value=10;
+ const msg=el('small','',null);
+ btn('始める',()=>{const k=type.value;let pool=L().items.filter(i=>k!='o'||i.w.split(/\s+/).length>1);
+  if(!pool.length){msg.textContent=k=='o'?'空白で区切った例文を追加してください。':'先に単語を追加してください。';return}
+  if((k=='c'||k=='r')&&new Set(pool.map(i=>k=='c'?i.m:i.w)).size<2){msg.textContent='4択には2つ以上の違う答えが必要です。';return}
+  pool=shuf(pool).sort((a,b)=>b.x-a.x).slice(0,+num.value);run(k,shuf(pool),0,0,[])},box,'main');
+ box.append(msg)
+}
+function run(k,q,i,score,miss){
+ const v=$('#view');v.replaceChildren();const box=el('section',null,v);
+ if(i>=q.length){el('h2','結果',box);el('div',`${score} / ${q.length}`,box,'q');miss.forEach(m=>el('div',`${m.w} = ${m.m}`,box));if(miss.length)btn('間違えた問題をもう一度',()=>run(k,shuf(miss),0,0,[]),box,'main');btn('戻る',render,box);return}
+ const it=q[i],a=k=='c'?it.m:it.w;el('small',`${i+1}問目 / ${q.length}問`,box);
+ const head=el('div',k=='c'?it.w:it.m,box,'q'),area=el('div',null,box,'opts'),fb=el('div',null,box);let done=false;
+ function judge(ans){if(done)return;done=true;const ok=ans.trim().replace(/\s+/g,' ').normalize()==a.replace(/\s+/g,' ').normalize();
+  it.x=Math.max(0,it.x+(ok?-1:2));save();if(!ok)miss.push(it);el('span',ok?'○':'✕',head,'mark');
+  el('p',ok?'正解':'答え: '+a,fb);area.querySelectorAll('button,input').forEach(e=>e.disabled=true);
+  btn('次へ',()=>run(k,q,i+1,score+ok,miss),fb,'main').focus()}
+ if(k=='c'||k=='r'){const others=shuf([...new Set(L().items.map(x=>k=='c'?x.m:x.w))].filter(x=>x!=a)).slice(0,3);shuf([a,...others]).forEach(o=>btn(o,()=>judge(o),area))}
+ else if(k=='w'){const inp=el('input',null,area);inp.autocapitalize='off';inp.placeholder='自分の言語で書く';inp.onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)judge(inp.value)};btn('丸付け',()=>judge(inp.value),area,'main')}
+ else{const line=el('div','',area,'q'),bank=el('div',null,area,'row'),words=a.split(/\s+/),picked=[];
+  shuf(words).forEach(w=>{const b=btn(w,()=>{b.disabled=true;picked.push([w,b]);line.textContent=picked.map(p=>p[0]).join(' ')},bank)});
+  btn('1つ戻す',()=>{const p=picked.pop();if(p){p[1].disabled=false;line.textContent=picked.map(p=>p[0]).join(' ')}},area);
+  btn('丸付け',()=>judge(picked.map(p=>p[0]).join(' ')),area,'main')}
+}
+render();
+</script></body></html>
