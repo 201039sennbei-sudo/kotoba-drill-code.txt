@@ -116,6 +116,11 @@ function backup(box){
  btn(T`読み込んで置き換える`,()=>{try{const d=JSON.parse(t.value);if(!d.langs.length||!d.langs.every(l=>Array.isArray(l.items)))throw 0;d.cur=0;db=d;canSave=true;save();tab='drill';render()}catch(e){msg.textContent=T`読み込めません。コピーした全文を貼ってください。`}},box);box.append(msg)
 }
 const cap=(async()=>{try{const [db_,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db_||!user)return null;return{db:db_,id:await user.id()}}catch(e){return null}})();
+const zip=async(bytes,S)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new S('deflate-raw'))).arrayBuffer());
+async function pack(o){const j=JSON.stringify(o,(k,v)=>v===''||(Array.isArray(v)&&!v.length&&(k==='g'||k==='qs'||k==='o'))||k==='x'?undefined:v);
+ try{const z='K1:'+btoa(String.fromCharCode(...await zip(new TextEncoder().encode(j),CompressionStream)));return z.length<j.length?z:j}catch(e){return j}}
+async function unpack(t){t=t.trim();if(!t.startsWith('K1:'))return JSON.parse(t);
+ const b=Uint8Array.from(atob(t.slice(3).replace(/\s/g,'')),c=>c.charCodeAt(0));return JSON.parse(new TextDecoder().decode(await zip(b,DecompressionStream)))}
 let busy=false;
 async function share(box){
  el('h2',T`コード案内`,box);
@@ -125,14 +130,15 @@ async function share(box){
  if(!cnt&&!g&&!q)el('p',T`まだ中身がありません。「単語・例文」か「文法帳」で追加してください。`,box).style.color='var(--red)';
  el('p',T`② 下のボタンを押すとコードがコピーされます。`,box);
  const out=el('textarea',null,null);out.readOnly=true;out.hidden=true;const state=el('small','',null);
- btn(T`コードをコピー`,async()=>{out.value=JSON.stringify({name:l.name,items:l.items.map(({w,m,e})=>({w,m,e})),g:l.g||[],qs:l.qs||[]});out.hidden=false;
+ const ready=pack({name:l.name,items:l.items.map(({w,m,e})=>({w,m,e})),g:l.g||[],qs:l.qs||[]});
+ btn(T`コードをコピー`,async()=>{out.value=await ready;out.hidden=false;
   try{await navigator.clipboard.writeText(out.value);state.textContent=T`コピーしました。③へ進んでください。`}catch(e){out.select();state.textContent=T`自動でコピーできません。下の欄を長押しして全部コピーしてください。`}},box,'main');
  box.append(state,out);
  el('p',T`③ LINEやDiscordに、サイトのURLとコードを貼って送ります。`,box);
  el('p',T`④ 相手はサイトの「みんなの言語」を開き、下の欄にコードを貼って「コードを取り込む」を押します。`,box);
  el('h2',T`コードを取り込む`,box);
  const code=el('textarea',null,box);code.placeholder=T`受け取ったコードを貼る`;const note=el('small','',null);
- btn(T`コードを取り込む`,()=>{try{const d=JSON.parse(code.value);if(!d.name||!d.items.every(i=>i.w&&i.m))throw 0;db.langs.push({name:String(d.name),items:d.items.map(i=>({w:String(i.w),m:String(i.m),e:String(i.e||''),x:0})),g:notes(d.g),qs:quiz(d.qs)});db.cur=db.langs.length-1;tab='drill';save();render()}catch(e){note.textContent=T`取り込めません。コードの全文を貼ってください。`}},box,'main');box.append(note);
+ btn(T`コードを取り込む`,async()=>{try{const d=await unpack(code.value);if(!d.name||!d.items.every(i=>i.w&&i.m))throw 0;db.langs.push({name:String(d.name),items:d.items.map(i=>({w:String(i.w),m:String(i.m),e:String(i.e||''),x:0})),g:notes(d.g),qs:quiz(d.qs)});db.cur=db.langs.length-1;tab='drill';save();render()}catch(e){note.textContent=T`取り込めません。コードの全文を貼ってください。`}},box,'main');box.append(note);
  el('h2',T`みんなの言語`,box);const msg=el('small',T`読み込み中…`,box);
  const c=await Promise.race([cap,new Promise(r=>setTimeout(r,10000,null))]);
  if(!c){msg.textContent=T`このサイトには共通の一覧はありません。上のコード案内を使ってください。`;return}
