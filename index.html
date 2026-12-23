@@ -93,9 +93,20 @@ function backup(box){
 const cap=(async()=>{try{const [db_,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db_||!user)return null;return{db:db_,id:await user.id()}}catch(e){return null}})();
 let busy=false;
 async function share(box){
- el('h2','共有コードで渡す',box);el('small','誰でも使えます。コードをコピーして相手に送り、相手はここに貼って取り込みます。',box);
+ el('h2','コード案内',box);
+ const l=L(),cnt=l.items.length,g=(l.g||[]).length,q=(l.qs||[]).length;
+ el('p',`① 渡す言語を一番上の欄で選びます。今は「${l.name}」(単語・例文${cnt}件、文法${g}件、問題${q}問)です。`,box);
+ if(l.name===sample.name)el('p','注意:今は試し用の言語です。自分の言語に切り替えてください。',box).style.color='var(--red)';
+ if(!cnt&&!g&&!q)el('p','まだ中身がありません。「単語・例文」か「文法帳」で追加してください。',box).style.color='var(--red)';
+ el('p','② 下のボタンを押すとコードがコピーされます。',box);
+ const out=el('textarea',null,null);out.readOnly=true;out.hidden=true;const state=el('small','',null);
+ btn('コードをコピー',async()=>{out.value=JSON.stringify({name:l.name,items:l.items.map(({w,m})=>({w,m})),g:l.g||[],qs:l.qs||[]});out.hidden=false;
+  try{await navigator.clipboard.writeText(out.value);state.textContent='コピーしました。③へ進んでください。'}catch(e){out.select();state.textContent='自動でコピーできません。下の欄を長押しして全部コピーしてください。'}},box,'main');
+ box.append(state,out);
+ el('p','③ LINEやDiscordに、サイトのURLとコードを貼って送ります。',box);
+ el('p','④ 相手はサイトの「みんなの言語」を開き、下の欄にコードを貼って「コードを取り込む」を押します。',box);
+ el('h2','コードを取り込む',box);
  const code=el('textarea',null,box);code.placeholder='受け取ったコードを貼る';const note=el('small','',null);
- btn(`「${L().name}」のコードを出す`,()=>{code.value=JSON.stringify({name:L().name,items:L().items.map(({w,m})=>({w,m})),g:L().g||[],qs:L().qs||[]});code.select();note.textContent='全文をコピーして送ってください。'},box);
  btn('コードを取り込む',()=>{try{const d=JSON.parse(code.value);if(!d.name||!d.items.every(i=>i.w&&i.m))throw 0;db.langs.push({name:String(d.name),items:d.items.map(i=>({w:String(i.w),m:String(i.m),x:0})),g:notes(d.g),qs:quiz(d.qs)});db.cur=db.langs.length-1;tab='drill';save();render()}catch(e){note.textContent='取り込めません。コードの全文を貼ってください。'}},box,'main');box.append(note);
  el('h2','みんなの言語',box);const msg=el('small','読み込み中…',box);
  const c=await Promise.race([cap,new Promise(r=>setTimeout(r,10000,null))]);
